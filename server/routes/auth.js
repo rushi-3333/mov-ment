@@ -70,7 +70,7 @@ router.post("/login", async (req, res) => {
     }
 
     const query = email ? { email: email.trim().toLowerCase() } : { phone: String(phone).trim() };
-    const user = await User.findOne(query).select("name email role approved twoFactorEnabled twoFactorSecret profilePicture");
+    const user = await User.findOne(query).select("name email passwordHash role approved twoFactorEnabled twoFactorSecret profilePicture");
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }

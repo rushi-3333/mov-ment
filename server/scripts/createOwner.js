@@ -15,12 +15,14 @@ async function main() {
     await mongoose.connect(process.env.MONGO_URI);
     console.log("Connected to MongoDB");
 
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(PASSWORD, salt);
+
     let user = await User.findOne({ email: EMAIL });
     if (user) {
-      console.log("User already exists, updating role to owner.");
+      console.log("User already exists, resetting owner password and role.");
+      user.passwordHash = passwordHash;
     } else {
-      const salt = await bcrypt.genSalt(10);
-      const passwordHash = await bcrypt.hash(PASSWORD, salt);
       user = new User({
         name: "Owner",
         email: EMAIL,

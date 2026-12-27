@@ -170,9 +170,9 @@ Repeat for port `5173` if needed.
 
 | Role | Email | Password |
 |------|-------|----------|
-| Owner / Admin | admin@gmail.com | admin3168 |
-| User | user@gmail.com | user3168 |
-| Manager | manager@gmail.com | manager3168 |
+| Owner / Admin | [private login] | [private password] |
+| User | [private login] | [private password] |
+| Manager | [private login] | [private password] |
 
 Dashboard routes after login:
 

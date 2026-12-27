@@ -1,166 +1,17 @@
 # Mov-Ment
 
-**[Interactive sample](https://rushi-3333.github.io/Rushi-Protfolio/demos/events/)** · Plan a sample event, check the estimate and cancel the booking. The preview uses session data. Run the Express server with MongoDB for accounts, manager assignment and PDF invoices.
+Plan an event, manage bookings, assign event managers and generate PDF invoices. The React client uses same-origin Express routes under /api. Mongoose persists accounts, bookings, notifications and operations in MongoDB.
 
-Event booking & management application — customers book events, managers handle them, admin/owner oversees the platform.
+## Run
 
-**Last updated:** August 13, 2026
+Use Node 22 and run `npm run install:all`. Copy `server/.env.example` to `server/.env`. Set MONGO_URI for a new rushi_movment database and use a unique JWT_SECRET generated with `openssl rand -hex 40`. Restrict the database user to this database. Run `npm start` for both processes or `npm run start:client` and `npm run start:server` separately. Run `npm run build` for production.
 
----
+## Roles and isolated tests
 
-## Prerequisites (install before running)
+Customers book events. Approved managers coordinate them. Administrators manage people and events. The owner manages privileged roles. Never run sample seeding in an installation with real users.
 
-Install these **once** on your machine before you run the app:
+For a dedicated, empty QA installation only, set SAMPLE_ONLY=1 and run `node server/scripts/seed.js /private/path/roles.json`. Public registration must stay closed on that installation. The script refuses existing users and writes randomly generated logins once to a private file outside Git. No accounts are created at startup.
 
-| # | Tool | Minimum version | How to check | Install |
-|---|------|-----------------|--------------|---------|
-| 1 | **Node.js** | 18 or higher | `node -v` | [nodejs.org](https://nodejs.org/) |
-| 2 | **npm** | Comes with Node | `npm -v` | Installed with Node.js |
-| 3 | **MongoDB** | Local or Atlas | — | [MongoDB Community](https://www.mongodb.com/try/download/community) **or** free [MongoDB Atlas](https://www.mongodb.com/atlas) cloud |
+## Hosting
 
-**Optional (recommended):**
-- **Git** — to clone/pull this repo: [git-scm.com](https://git-scm.com/)
-- **Python 3** — only if you want to regenerate the Word doc: `pip install python-docx`
-
----
-
-## How to run the application
-
-### Step 1 — Get the project
-
-```bash
-git clone https://github.com/rushi-3333/mov-ment.git
-cd mov-ment
-```
-
-Or open the folder if you already have it locally.
-
-### Step 2 — Install dependencies (required before first run)
-
-From the **project root** folder:
-
-```bash
-npm run setup
-```
-
-This command:
-- Installs packages for root, `server/`, and `client/`
-- Creates `server/.env` and `client/.env` if they do not exist
-
-**Alternative (manual install):**
-
-```bash
-npm run install:all
-npm run setup:env
-```
-
-### Step 3 — Configure environment
-
-Edit **`server/.env`** (created in Step 2):
-
-```env
-PORT=5000
-MONGO_URI=mongodb://localhost:27017/movment
-JWT_SECRET=your_secret_at_least_32_characters_long
-```
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `MONGO_URI` | Yes | MongoDB connection string (local or Atlas) |
-| `JWT_SECRET` | Yes | Random string, **minimum 32 characters** |
-| `PORT` | No | API port (default `5000`) |
-
-**Using MongoDB Atlas:** copy your connection string into `MONGO_URI` and add your IP under Atlas → Network Access.
-
-### Step 4 — Start the application
-
-```bash
-npm start
-```
-
-Wait until you see both servers running in the terminal.
-
-| Service | URL |
-|---------|-----|
-| **Frontend (open in browser)** | http://localhost:5173 |
-| **Backend API** | http://localhost:5000 |
-| **Health check** | http://localhost:5000/api/health |
-
-### Step 5 — Stop the application
-
-Press **`Ctrl + C`** in the terminal where `npm start` is running.
-
----
-
-## Run backend and frontend separately (optional)
-
-**Terminal 1 — API only:**
-
-```bash
-npm run start:server
-```
-
-**Terminal 2 — Frontend only:**
-
-```bash
-npm run start:client
-```
-
----
-
-## Test accounts (development)
-
-Created automatically on first server start:
-
-| Role | Email | Password | Dashboard |
-|------|-------|----------|-----------|
-| Owner / Admin | admin@gmail.com | admin3168 | http://localhost:5173/admin |
-| User | user@gmail.com | user3168 | http://localhost:5173/user |
-| Manager | manager@gmail.com | manager3168 | http://localhost:5173/manager |
-
-You can also **Register** a new account from the app home page.
-
----
-
-## Other useful commands
-
-| Command | Description |
-|---------|-------------|
-| `npm run lint` | Check frontend code quality |
-| `npm run build` | Build frontend for production |
-| `npm run start:prod` | Production build + run (single URL on port 5000) |
-| `npm run docs` | Regenerate `Mov-Ment-Application-Documentation.docx` |
-
----
-
-## Documentation
-
-| File | Purpose |
-|------|---------|
-| [OPERATIONS.md](./OPERATIONS.md) | Daily dev commands, Git, troubleshooting |
-| [DEPLOYMENT.md](./DEPLOYMENT.md) | Production deploy (Docker, Railway, Atlas) |
-| [ATLAS_SETUP.md](./ATLAS_SETUP.md) | MongoDB Atlas setup |
-| [Mov-Ment-Application-Documentation.docx](./Mov-Ment-Application-Documentation.docx) | Full application documentation (Word) |
-
----
-
-## Features
-
-- **Users:** Register/login, 2FA, book events, cancel/reschedule, invoices, notifications, support, FAQ
-- **Managers:** Accept events, update status, chat, portfolio, resources, calendar
-- **Admin/Owner:** Users, managers, analytics, refunds, promotions, support tickets
-
----
-
-## Tech stack
-
-- **Frontend:** React 19, Vite, React Router
-- **Backend:** Node.js, Express 5, MongoDB (Mongoose), JWT
-- **Security:** bcrypt, 2FA (TOTP), Helmet, rate limiting, CORS
-
----
-
-## Repository
-
-https://github.com/rushi-3333/mov-ment
-
+Configure the same server variables in Vercel. Set CLIENT_URL to the exact web origin. Install with `npm ci && npm --prefix client ci && npm --prefix server ci --omit=dev`, build with `npm run build` and publish client/dist. Check /api/health, role restrictions, a booking, its PDF invoice and cancellation before promotion. A continuously running Node server is required for the existing automatic assignment and reminder timers. Online payments are disabled until a provider can verify charges. Production verification is pending.

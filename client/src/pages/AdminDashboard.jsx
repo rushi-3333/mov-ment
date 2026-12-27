@@ -59,7 +59,7 @@ function AdminDashboard() {
       if (checkAuth(uRes)) return;
       const uData = await parseJsonResponse(uRes);
       if (uRes.status === 403) {
-        setError((uData && uData.message) ? uData.message : "Access denied. Please sign out and sign in with the owner account (admin@gmail.com) or an admin account.");
+        setError((uData && uData.message) ? uData.message : "Access denied. Please sign out and sign in with the owner account or an admin account.");
         setModalOpen(true);
         setShowRelogin(true);
         return;

@@ -1,7 +1,3 @@
-// Set DNS first (before other requires) so MongoDB SRV lookups work on Windows
-const dns = require("dns");
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
-
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -11,7 +7,7 @@ const { applySecurity, buildCorsOptions } = require("./middleware/security");
 const { serveClient } = require("./middleware/serveClient");
 const errorHandler = require("./middleware/errorHandler");
 const { connectWithDevFallback } = require("./services/database");
-const { runSeed } = require("./services/seed");
+
 
 const authRoutes = require("./routes/auth");
 const eventRoutes = require("./routes/events");
@@ -68,7 +64,7 @@ app.use("/api", (req, res) => {
   res.status(404).json({ message: "API route not found", path: req.path });
 });
 
-serveClient(app);
+if (!process.env.VERCEL) serveClient(app);
 app.use(errorHandler);
 
 let server;
@@ -77,7 +73,7 @@ async function bootDatabase() {
   const connected = await connectWithDevFallback();
   if (!connected) return;
   startAutoAssignScheduler();
-  await runSeed();
+
 }
 
 function startServer() {
@@ -98,7 +94,9 @@ function shutdown(signal) {
   }
 }
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
-
-startServer();
+if (require.main === module || require.main?.filename === require.resolve("./server.js")) {
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  startServer();
+}
+module.exports = app;

@@ -17,6 +17,9 @@ router.post("/register", async (req, res) => {
         .json({ message: "Name, email and password are required" });
     }
 
+    if (process.env.SAMPLE_ONLY === "1") return res.status(403).json({message:"Registration is closed on this installation."});
+    if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72)
+      return res.status(400).json({message:"Use 10 to 72 bytes for your password."});
     const emailNorm = String(email).trim().toLowerCase();
     const existing = await User.findOne({ email: emailNorm });
     if (existing) {
@@ -95,7 +98,7 @@ router.post("/login", async (req, res) => {
     if (user.twoFactorEnabled && user.twoFactorSecret) {
       return res.json({
         requireTwoFactor: true,
-        tempUserId: String(user._id),
+        tempUserId: jwt.sign({sub: String(user._id)}, secret, {audience: "second-factor", expiresIn: "5m"}),
         message: "Enter the 6-digit code from your authenticator app",
       });
     }
@@ -130,7 +133,10 @@ router.post("/login/verify-2fa", async (req, res) => {
       return res.status(400).json({ message: "User and verification code required" });
     }
 
-    const user = await User.findById(tempUserId);
+    let challenge;
+    try { challenge = jwt.verify(tempUserId, secret, {audience: "second-factor"}); }
+    catch { return res.status(401).json({message:"Please sign in again."}); }
+    const user = await User.findById(challenge.sub);
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       return res.status(401).json({ message: "Invalid or expired. Please log in again." });
     }

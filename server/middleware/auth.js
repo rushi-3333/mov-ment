@@ -16,6 +16,7 @@ function auth(requiredRoles = []) {
 
     try {
       const payload = jwt.verify(token, config.JWT_SECRET);
+      if (!payload.id || !payload.role || payload.aud) throw new Error("Invalid access token");
       req.user = {
         id: payload.id,
         role: payload.role,

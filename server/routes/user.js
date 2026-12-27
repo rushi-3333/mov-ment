@@ -174,33 +174,9 @@ router.post("/support/:id/reply", auth(), async (req, res) => {
   }
 });
 
-// Payments – create (stub), list, get receipt
-router.post("/payments", auth(), async (req, res) => {
-  try {
-    const { eventId, amount, method } = req.body;
-    if (!eventId || amount == null) {
-      return res.status(400).json({ message: "Event and amount required" });
-    }
-    const event = await Event.findOne({ _id: eventId, bookedBy: req.user.id });
-    if (!event) return res.status(404).json({ message: "Event not found" });
-
-    const payment = await Payment.create({
-      user: req.user.id,
-      event: eventId,
-      amount: Number(amount),
-      method: method || "other",
-      status: "completed",
-      externalId: `stub_${Date.now()}`,
-      receiptUrl: `/api/user/invoice/${eventId}?format=receipt`,
-    });
-    return res.status(201).json({
-      ...payment.toObject(),
-      message: "Payment recorded. Receipt available in booking history.",
-    });
-  } catch (err) {
-    console.error("Payment error:", err);
-    return res.status(500).json({ message: "Server error" });
-  }
+// A client request is never proof of a successful payment.
+router.post("/payments", auth(), (req, res) => {
+  res.status(503).json({message: "Online payments are unavailable. No charge was made."});
 });
 
 router.get("/payments", auth(), async (req, res) => {

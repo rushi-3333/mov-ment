@@ -54,6 +54,9 @@ function buildCorsOptions() {
   }
 
   const allowed = new Set(CLIENT_URL);
+  for (const host of [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]) {
+    if (host) allowed.add("https://" + host);
+  }
   if (SERVE_CLIENT) {
     allowed.add(undefined);
   }

@@ -333,9 +333,9 @@ mov-ment/
     # 11. Test Accounts
     add_heading(doc, "11. Test Accounts (Development)", 1)
     add_table(doc, ["Role", "Email", "Password", "Dashboard"], [
-        ["Owner / Admin", "admin@gmail.com", "admin3168", "/admin"],
-        ["User", "user@gmail.com", "user3168", "/user"],
-        ["Manager", "manager@gmail.com", "manager3168", "/manager"],
+        ["Owner / Admin", "[private login]", "[private password]", "/admin"],
+        ["User", "[private login]", "[private password]", "/user"],
+        ["Manager", "[private login]", "[private password]", "/manager"],
     ])
     add_para(doc, "Created automatically on first server start when SEED_DEMO_ACCOUNTS=true. In production, set SEED_DEMO_ACCOUNTS=false and create owner with a strong password via OWNER_PASSWORD or: cd server && node scripts/createOwner.js")
 

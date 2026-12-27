@@ -1,5 +1,7 @@
 # Mov-Ment
 
+[Open mov-ment](https://mov-ment.vercel.app/) · Sign-in requires a private account. This installation keeps public registration closed.
+
 Plan an event, manage bookings, assign event managers and generate PDF invoices. The React client uses same-origin Express routes under /api. Mongoose persists accounts, bookings, notifications and operations in MongoDB.
 
 ## Run
@@ -14,4 +16,4 @@ For a dedicated, empty QA installation only, set SAMPLE_ONLY=1 and run `node ser
 
 ## Hosting
 
-Configure the same server variables in Vercel. Set CLIENT_URL to the exact web origin. Install with `npm ci && npm --prefix client ci && npm --prefix server ci --omit=dev`, build with `npm run build` and publish client/dist. Check /api/health, role restrictions, a booking, its PDF invoice and cancellation before promotion. A continuously running Node server is required for the existing automatic assignment and reminder timers. Online payments are disabled until a provider can verify charges. Production verification is pending.
+Configure the same server variables in Vercel. Set CLIENT_URL to the exact web origin. Install with `npm ci && npm --prefix client ci && npm --prefix server ci --omit=dev`, build with `npm run build` and publish client/dist. Check /api/health, role restrictions, a booking, its PDF invoice and cancellation before promotion. A continuously running Node server is required for the existing automatic assignment and reminder timers. Online payments are disabled until a provider can verify charges.

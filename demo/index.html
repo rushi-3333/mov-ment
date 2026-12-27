@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mov-Ment · Rushi Manala</title>
+<style>
+:root{--ink:#142b38;--accent:#903459;--line:#d6dfdf;--soft:#f2f6f6}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;color:var(--ink);background:var(--soft)}
+header,main,footer{width:min(900px,92%);margin:auto}header,footer,.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between}
+header{padding:23px 0;border-bottom:1px solid var(--line)}header strong{font-size:19px;letter-spacing:-.5px}
+a{color:var(--accent);font-weight:650;text-underline-offset:4px}
+small{font:700 12px/1.6 ui-monospace,monospace;letter-spacing:1.4px;text-transform:uppercase;color:var(--accent)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.1;letter-spacing:-.04em;margin:10px 0 15px;max-width:750px}
+h2{font-size:21px;line-height:1.35;letter-spacing:-.02em;margin:0 0 12px}
+p{margin:6px 0 14px}main{padding:42px 0 25px}main>p{max-width:700px;color:#48616d;margin-bottom:28px}
+section{background:white;border-radius:18px;border:1px solid var(--line);padding:clamp(16px,4vw,32px);box-shadow:0 8px 24px #0c293505}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:18px}
+label{font-weight:650;display:block;margin-bottom:8px}input,select,textarea,button{font:inherit;border-radius:10px;padding:11px 14px}
+input,select,textarea{width:100%;color:var(--ink);border:1px solid #a5b9c1;background:#fbfcfc;margin:4px 0 10px;font-weight:400}
+textarea{min-height:145px;resize:vertical}button{border:0;background:var(--accent);color:white;font-weight:650;cursor:pointer}
+button:hover{filter:brightness(.88)}button.alt{color:var(--accent);background:var(--soft)}
+input[type=radio],input[type=checkbox]{width:auto;margin:0 10px 0 0;accent-color:var(--accent)}
+.item{display:block;padding:14px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.metric{font-size:34px;font-weight:750;letter-spacing:-1px;color:var(--accent)}
+progress{display:block;width:100%;height:15px;accent-color:var(--accent);margin:10px 0}
+.note,footer{font-size:14px;color:#506875}footer{padding:0 0 30px}button:disabled{opacity:.55;cursor:default}
+[hidden]{display:none!important}:focus-visible{outline:3px solid #d98f19;outline-offset:3px}
+</style></head>
+<body>
+<header><strong>Mov-Ment</strong><a href="https://github.com/rushi-3333/mov-ment">View source ↗</a></header>
+<main><small>Interactive sample · Event planner</small>
+<h1>Plan a celebration.</h1><p>Build a sample booking with illustrative rates. No payment, account or personal details are required. Refreshing the page clears the booking.</p>
+
+<div class="grid"><section><form id="booking">
+<label>Event<select id="type"><option>Birthday</option><option>Farewell</option><option>Product launch</option></select></label>
+<label>Guests<input id="guests" type="number" min="1" max="500" value="30" required></label>
+<label>Date<input type="date" id="date" required></label>
+<label><input id="food" type="checkbox" checked>Catering · ₹350 per guest</label>
+<label><input id="photo" type="checkbox">Photography · ₹4,000</label>
+<button>Save demo booking</button></form></section>
+<section aria-live="polite"><small id="label">Estimate</small><div class="metric" id="total"></div><div id="lines"></div>
+<p id="status"></p><button hidden id="cancel" class="alt">Cancel booking</button></section></div>
+</main>
+<footer><span>Browser only · No data sent to a server</span><a href="https://rushi-3333.github.io/Rushi-Protfolio/#projects">More projects ↗</a></footer>
+<script>
+const el = id => document.getElementById(id);
+
+const money=n=>'₹'+n.toLocaleString('en-IN');
+const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+const date=[tomorrow.getFullYear(),String(tomorrow.getMonth()+1).padStart(2,'0'),String(tomorrow.getDate()).padStart(2,'0')].join('-');
+el('date').min=el('date').value=date;
+function estimate(){
+ const base=[5000,8000,18000][el('type').selectedIndex], count=Number(el('guests').value);
+ const food=el('food').checked?350*count:0,photo=el('photo').checked?4000:0;
+ el('total').textContent=el('guests').checkValidity()?money(base+food+photo):'Check guest count';
+ el('lines').textContent='Venue '+money(base)+' · Catering '+money(food)+' · Photos '+money(photo);
+ el('status').textContent='';
+}
+function freeze(saved){
+ for(const field of el('booking').elements)field.disabled=saved;
+ el('cancel').hidden=!saved;el('label').textContent=saved?'Demo booking':'Estimate';
+}
+el('booking').oninput=estimate;
+el('booking').onsubmit=e=>{e.preventDefault();estimate();freeze(true);el('status').textContent='Saved · '+el('type').value+' · '+el('guests').value+' guests · '+el('date').value;};
+el('cancel').onclick=()=>{freeze(false);el('status').textContent='Booking cancelled.';};estimate();
+</script>
+</body>
+</html>

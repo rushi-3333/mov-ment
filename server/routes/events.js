@@ -40,6 +40,9 @@ router.post("/", auth(["user", "admin", "owner"]), async (req, res) => {
 
     const scheduledDate = new Date(scheduledAt);
     const now = new Date();
+    if (!Number.isFinite(scheduledDate.getTime()) || scheduledDate <= now) {
+      return res.status(400).json({ message: "Choose a valid future booking date." });
+    }
     const autoAssignDeadline = new Date(now.getTime() + 15 * 60 * 1000);
 
     const event = await Event.create({
@@ -350,7 +353,11 @@ router.post("/:id/reschedule", auth(["user", "admin", "owner"]), async (req, res
     if (!["pending", "accepted"].includes(event.status)) {
       return res.status(400).json({ message: "Event cannot be rescheduled in current status" });
     }
-    event.scheduledAt = new Date(scheduledAt);
+    const date = new Date(scheduledAt);
+    if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
+      return res.status(400).json({ message: "Choose a valid future booking date." });
+    }
+    event.scheduledAt = date;
     await event.save();
     UserActivity.create({ user: req.user.id, action: "booking_rescheduled", entityType: "Event", entityId: event._id }).catch(() => {});
     return res.json(event);

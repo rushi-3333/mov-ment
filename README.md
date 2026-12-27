@@ -1,5 +1,7 @@
 # Mov-Ment
 
+**[Interactive sample](https://rushi-3333.github.io/Rushi-Protfolio/demos/events/)** · Plan a sample event, check the estimate and cancel the booking. The preview uses session data. Run the Express server with MongoDB for accounts, manager assignment and PDF invoices.
+
 Event booking & management application — customers book events, managers handle them, admin/owner oversees the platform.
 
 **Last updated:** August 13, 2026
@@ -161,3 +163,4 @@ You can also **Register** a new account from the app home page.
 ## Repository
 
 https://github.com/rushi-3333/mov-ment
+

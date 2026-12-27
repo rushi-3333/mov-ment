@@ -26,7 +26,8 @@ applySecurity(app);
 app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: "1mb" }));
 
-app.get("/", (req, res) => {
+app.get("/", (req, res, next) => {
+  if (config.SERVE_CLIENT) return next();
   res.json({
     name: "Mov-Ment API",
     status: "running",

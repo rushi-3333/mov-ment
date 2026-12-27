@@ -13,7 +13,7 @@ async function ensureOwnerAccount() {
 
   const password =
     config.OWNER_PASSWORD ||
-    (config.isDevelopment ? "admin3168" : null);
+    (config.isDevelopment && config.SEED_DEMO_ACCOUNTS ? "admin3168" : null);
 
   if (!password) {
     console.warn(
@@ -36,7 +36,7 @@ async function ensureOwnerAccount() {
   });
 
   if (config.isDevelopment) {
-    console.log("Owner account created:", config.OWNER_EMAIL, "/", password);
+    console.log("Owner account created:", config.OWNER_EMAIL);
   } else {
     console.log("Owner account created:", config.OWNER_EMAIL);
   }
@@ -59,7 +59,7 @@ async function ensureDemoAccounts() {
     });
 
     if (config.isDevelopment) {
-      console.log("Demo account created:", acc.email, "/", acc.password, `(${acc.role})`);
+      console.log("Demo account created:", acc.email, `(${acc.role})`);
     } else {
       console.log("Demo account created:", acc.email, `(${acc.role})`);
     }

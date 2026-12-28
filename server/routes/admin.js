@@ -1,33 +1,24 @@
 const router = require("express").Router();
 const bcrypt = require("bcryptjs");
 const auth = require("../middleware/auth");
-const User = require("../models/User");
-const Event = require("../models/Event");
-const ManagerConversation = require("../models/ManagerConversation");
-const SupportTicket = require("../models/SupportTicket");
-const Payment = require("../models/Payment");
-const Refund = require("../models/Refund");
-const Feedback = require("../models/Feedback");
-const UserActivity = require("../models/UserActivity");
-const Notification = require("../models/Notification");
-const Promotion = require("../models/Promotion");
-const ManagerRequest = require("../models/ManagerRequest");
+require("../models/User");
+require("../models/Event");
+require("../models/ManagerConversation");
+require("../models/SupportTicket");
+require("../models/Payment");
+require("../models/Refund");
+require("../models/Feedback");
+require("../models/UserActivity");
+require("../models/Notification");
+require("../models/Promotion");
+require("../models/ManagerRequest");
 
 // NOTE: We don't trust JWT role alone; we always check the DB.
 // Owner = top role, admin = promoted manager.
 
 async function requireAdminOrOwner(req, res) {
   try {
-    const current = await User.findById(req.user.id).lean();
-    if (!current) {
-      console.warn("Admin check: user not found for id", req.user.id);
-    } else {
-      console.log("Admin check: current user", {
-        id: String(current._id),
-        email: current.email,
-        role: current.role,
-      });
-    }
+    const current = await req.models.User.findById(req.user.id).lean();
     if (!current || (current.role !== "admin" && current.role !== "owner")) {
       const msg = !current
         ? "Session invalid or expired. Please sign in again."
@@ -48,7 +39,7 @@ router.get("/users", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const list = await User.find().select("-passwordHash -twoFactorSecret").lean();
+    const list = await req.models.User.find().select("-passwordHash -twoFactorSecret").lean();
     const users = Array.isArray(list) ? list : [];
     return res.json(users);
   } catch (err) {
@@ -62,7 +53,7 @@ router.get("/managers", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const managers = await User.find({ role: "manager" })
+    const managers = await req.models.User.find({ role: "manager" })
       .select("-passwordHash")
       .lean();
     return res.json(managers);
@@ -77,7 +68,7 @@ router.get("/pending-managers", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const list = await User.find({ role: "manager", approved: { $ne: true } })
+    const list = await req.models.User.find({ role: "manager", approved: { $ne: true } })
       .select("-passwordHash")
       .lean();
     return res.json(list);
@@ -92,7 +83,7 @@ router.post("/managers/:id/approve", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const user = await User.findById(req.params.id);
+    const user = await req.models.User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: "User not found" });
     if (user.role !== "manager") {
       return res.status(400).json({ message: "User is not a manager" });
@@ -111,7 +102,7 @@ router.post("/users/:id/promote-admin", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const target = await User.findById(req.params.id);
+    const target = await req.models.User.findById(req.params.id);
     if (!target) return res.status(404).json({ message: "User not found" });
     if (target.role === "owner") {
       return res.status(403).json({ message: "Cannot change the owner's role" });
@@ -137,7 +128,7 @@ router.post("/users/:id/set-password", auth(), async (req, res) => {
     if (!newPassword || typeof newPassword !== "string" || newPassword.length < 6) {
       return res.status(400).json({ message: "Password must be at least 6 characters" });
     }
-    const target = await User.findById(req.params.id);
+    const target = await req.models.User.findById(req.params.id);
     if (!target) return res.status(404).json({ message: "User not found" });
     const salt = await bcrypt.genSalt(10);
     target.passwordHash = await bcrypt.hash(newPassword, salt);
@@ -154,7 +145,7 @@ router.post("/managers/:id/remove", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const target = await User.findById(req.params.id);
+    const target = await req.models.User.findById(req.params.id);
     if (!target) return res.status(404).json({ message: "User not found" });
     if (target.role === "owner") {
       return res.status(403).json({ message: "Cannot change the owner's role" });
@@ -179,7 +170,7 @@ router.get("/manager-requests", auth(), async (req, res) => {
     if (!current) return;
     const { status } = req.query;
     const filter = status ? { status } : { status: "pending" };
-    const list = await ManagerRequest.find(filter)
+    const list = await req.models.ManagerRequest.find(filter)
       .populate("user", "name email")
       .sort({ createdAt: -1 })
       .lean();
@@ -195,10 +186,10 @@ router.post("/manager-requests/:id/approve", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const request = await ManagerRequest.findById(req.params.id);
+    const request = await req.models.ManagerRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: "Request not found" });
     if (request.status !== "pending") return res.status(400).json({ message: "Request already processed" });
-    const target = await User.findById(request.user);
+    const target = await req.models.User.findById(request.user);
     if (!target) return res.status(404).json({ message: "User not found" });
     if (target.role !== "user") return res.status(400).json({ message: "User role has changed" });
     target.role = "manager";
@@ -220,7 +211,7 @@ router.post("/manager-requests/:id/reject", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const request = await ManagerRequest.findById(req.params.id);
+    const request = await req.models.ManagerRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: "Request not found" });
     if (request.status !== "pending") return res.status(400).json({ message: "Request already processed" });
     request.status = "rejected";
@@ -239,7 +230,7 @@ router.get("/events", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const events = await Event.find()
+    const events = await req.models.Event.find()
       .populate("bookedBy", "name email")
       .populate("assignedManager", "name email")
       .sort({ createdAt: -1 })
@@ -266,7 +257,7 @@ router.get("/conversations", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const list = await ManagerConversation.find()
+    const list = await req.models.ManagerConversation.find()
       .populate("event", "title scheduledAt status type")
       .populate("user", "name email")
       .populate("manager", "name email")
@@ -284,7 +275,7 @@ router.get("/conversations/:id/messages", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const conv = await ManagerConversation.findById(req.params.id).lean();
+    const conv = await req.models.ManagerConversation.findById(req.params.id).lean();
     if (!conv) return res.status(404).json({ message: "Not found" });
     return res.json(conv.messages || []);
   } catch (err) {
@@ -302,7 +293,7 @@ router.get("/support-tickets", auth(), async (req, res) => {
     const filter = {};
     if (category) filter.category = category;
     if (status) filter.status = status;
-    const list = await SupportTicket.find(filter)
+    const list = await req.models.SupportTicket.find(filter)
       .populate("user", "name email")
       .populate("relatedEvent", "title scheduledAt status")
       .sort({ createdAt: -1 })
@@ -319,7 +310,7 @@ router.patch("/support-tickets/:id", auth(), async (req, res) => {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
     const { status, reply } = req.body;
-    const ticket = await SupportTicket.findById(req.params.id);
+    const ticket = await req.models.SupportTicket.findById(req.params.id);
     if (!ticket) return res.status(404).json({ message: "Not found" });
     if (status) ticket.status = status;
     if (reply) ticket.replies.push({ from: "support", message: String(reply) });
@@ -338,7 +329,7 @@ router.get("/refunds", auth(), async (req, res) => {
     if (!current) return;
     const { status } = req.query;
     const filter = status ? { status } : {};
-    const list = await Refund.find(filter)
+    const list = await req.models.Refund.find(filter)
       .populate("user", "name email")
       .populate("event", "title scheduledAt status")
       .populate("processedBy", "name")
@@ -357,9 +348,9 @@ router.post("/refunds", auth(), async (req, res) => {
     if (!current) return;
     const { eventId, userId, amount, reason } = req.body;
     if (!eventId || !userId || amount == null) return res.status(400).json({ message: "eventId, userId, amount required" });
-    const event = await Event.findById(eventId);
+    const event = await req.models.Event.findById(eventId);
     if (!event) return res.status(404).json({ message: "Event not found" });
-    const refund = await Refund.create({
+    const refund = await req.models.Refund.create({
       event: eventId,
       user: userId,
       amount: Number(amount),
@@ -379,7 +370,7 @@ router.patch("/refunds/:id", auth(), async (req, res) => {
     if (!current) return;
     const { status, adminNote } = req.body;
     if (!["approved", "processed", "rejected"].includes(status)) return res.status(400).json({ message: "Invalid status" });
-    const refund = await Refund.findById(req.params.id);
+    const refund = await req.models.Refund.findById(req.params.id);
     if (!refund) return res.status(404).json({ message: "Not found" });
     refund.status = status;
     if (adminNote) refund.adminNote = adminNote;
@@ -404,7 +395,7 @@ router.get("/user-activity", auth(), async (req, res) => {
     const filter = {};
     if (userId) filter.user = userId;
     if (action) filter.action = action;
-    const list = await UserActivity.find(filter)
+    const list = await req.models.UserActivity.find(filter)
       .populate("user", "name email")
       .sort({ createdAt: -1 })
       .limit(Math.min(parseInt(limit, 10) || 100, 500))
@@ -421,7 +412,7 @@ router.post("/events/:id/assign-team", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const event = await Event.findById(req.params.id);
+    const event = await req.models.Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: "Event not found" });
     const team = Array.isArray(req.body.team) ? req.body.team.map((t) => String(t).trim()).filter(Boolean) : [];
     event.assignedTeam = team;
@@ -440,15 +431,15 @@ router.get("/analytics/dashboard", auth(), async (req, res) => {
     if (!current) return;
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const payments = await Payment.find({ status: "completed", createdAt: { $gte: startOfMonth } }).lean();
+    const payments = await req.models.Payment.find({ status: "completed", createdAt: { $gte: startOfMonth } }).lean();
     const revenue = payments.reduce((s, p) => s + (p.amount - (p.refundedAmount || 0)), 0);
-    const bookingsCount = await Event.countDocuments({ createdAt: { $gte: startOfMonth }, status: { $ne: "cancelled" } });
-    const cancelledCount = await Event.countDocuments({ createdAt: { $gte: startOfMonth }, status: "cancelled" });
-    const feedbacks = await Feedback.find({ createdAt: { $gte: startOfMonth } }).lean();
+    const bookingsCount = await req.models.Event.countDocuments({ createdAt: { $gte: startOfMonth }, status: { $ne: "cancelled" } });
+    const cancelledCount = await req.models.Event.countDocuments({ createdAt: { $gte: startOfMonth }, status: "cancelled" });
+    const feedbacks = await req.models.Feedback.find({ createdAt: { $gte: startOfMonth } }).lean();
     const avgRating = feedbacks.length ? feedbacks.reduce((s, f) => s + f.rating, 0) / feedbacks.length : 0;
-    const byStatus = await Event.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]);
-    const byType = await Event.aggregate([{ $match: { status: { $ne: "cancelled" } } }, { $group: { _id: "$type", count: { $sum: 1 } } }]);
-    const highDemandDates = await Event.aggregate([
+    const byStatus = await req.models.Event.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]);
+    const byType = await req.models.Event.aggregate([{ $match: { status: { $ne: "cancelled" } } }, { $group: { _id: "$type", count: { $sum: 1 } } }]);
+    const highDemandDates = await req.models.Event.aggregate([
       { $match: { status: { $ne: "cancelled" } } },
       { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$scheduledAt" } }, count: { $sum: 1 } } },
       { $sort: { count: -1 } },
@@ -484,11 +475,11 @@ router.get("/analytics/reports", auth(), async (req, res) => {
     } else {
       start = new Date(now.getFullYear(), now.getMonth(), 1);
     }
-    const payments = await Payment.find({ status: "completed", createdAt: { $gte: start } }).lean();
+    const payments = await req.models.Payment.find({ status: "completed", createdAt: { $gte: start } }).lean();
     const revenue = payments.reduce((s, p) => s + (p.amount - (p.refundedAmount || 0)), 0);
-    const bookings = await Event.countDocuments({ createdAt: { $gte: start }, status: { $ne: "cancelled" } });
-    const cancelled = await Event.countDocuments({ createdAt: { $gte: start }, status: "cancelled" });
-    const feedbacks = await Feedback.find({ createdAt: { $gte: start } }).lean();
+    const bookings = await req.models.Event.countDocuments({ createdAt: { $gte: start }, status: { $ne: "cancelled" } });
+    const cancelled = await req.models.Event.countDocuments({ createdAt: { $gte: start }, status: "cancelled" });
+    const feedbacks = await req.models.Feedback.find({ createdAt: { $gte: start } }).lean();
     const avgRating = feedbacks.length ? feedbacks.reduce((s, f) => s + f.rating, 0) / feedbacks.length : 0;
     return res.json({
       period: period || "month",
@@ -510,12 +501,12 @@ router.get("/analytics/manager-performance", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const managers = await User.find({ role: "manager" }).select("name email").lean();
-    const eventsByManager = await Event.aggregate([
+    const managers = await req.models.User.find({ role: "manager" }).select("name email").lean();
+    const eventsByManager = await req.models.Event.aggregate([
       { $match: { assignedManager: { $exists: true, $ne: null } } },
       { $group: { _id: "$assignedManager", total: { $sum: 1 }, completed: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] } } } },
     ]);
-    const feedbackByManager = await Feedback.aggregate([{ $group: { _id: "$manager", avgRating: { $avg: "$rating" }, count: { $sum: 1 } } }]);
+    const feedbackByManager = await req.models.Feedback.aggregate([{ $group: { _id: "$manager", avgRating: { $avg: "$rating" }, count: { $sum: 1 } } }]);
     const map = {};
     managers.forEach((m) => {
       map[m._id.toString()] = { ...m, totalEvents: 0, completedEvents: 0, completionRate: 0, avgRating: 0, feedbackCount: 0 };
@@ -546,7 +537,7 @@ router.get("/analytics/load", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const upcoming = await Event.find({ status: { $in: ["pending", "accepted", "in_progress"] }, scheduledAt: { $gte: new Date() } })
+    const upcoming = await req.models.Event.find({ status: { $in: ["pending", "accepted", "in_progress"] }, scheduledAt: { $gte: new Date() } })
       .populate("assignedManager", "name email")
       .lean();
     const byManager = {};
@@ -556,7 +547,7 @@ router.get("/analytics/load", auth(), async (req, res) => {
       byManager[id].count += 1;
       byManager[id].events.push({ _id: ev._id, title: ev.title, scheduledAt: ev.scheduledAt });
     });
-    const pendingCount = await Event.countDocuments({ status: "pending" });
+    const pendingCount = await req.models.Event.countDocuments({ status: "pending" });
     return res.json({ byManager: Object.values(byManager), pendingCount, totalUpcoming: upcoming.length });
   } catch (err) {
     console.error("Admin load error:", err);
@@ -574,17 +565,17 @@ router.post("/notifications/send", auth(), async (req, res) => {
     const typeVal = type || "general";
     const targetUserIds = new Set();
     if (broadcast) {
-      const users = await User.find().select("_id").lean();
+      const users = await req.models.User.find().select("_id").lean();
       users.forEach((u) => targetUserIds.add(u._id.toString()));
     }
     if (Array.isArray(userIds)) userIds.forEach((id) => targetUserIds.add(String(id)));
     if (Array.isArray(managerIds)) {
-      const managers = await User.find({ _id: { $in: managerIds }, role: "manager" }).select("_id").lean();
+      const managers = await req.models.User.find({ _id: { $in: managerIds }, role: "manager" }).select("_id").lean();
       managers.forEach((m) => targetUserIds.add(m._id.toString()));
     }
     const created = [];
     for (const uid of targetUserIds) {
-      const n = await Notification.create({
+      const n = await req.models.Notification.create({
         user: uid,
         type: typeVal,
         title: String(title).trim(),
@@ -605,7 +596,7 @@ router.get("/promotions", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const list = await Promotion.find().sort({ createdAt: -1 }).lean();
+    const list = await req.models.Promotion.find().sort({ createdAt: -1 }).lean();
     return res.json(list);
   } catch (err) {
     console.error("Admin promotions list error:", err);
@@ -619,9 +610,9 @@ router.post("/promotions", auth(), async (req, res) => {
     if (!current) return;
     const { code, type, value, minOrderAmount, validFrom, validTo, eventType, maxUses } = req.body;
     if (!code || !validFrom || !validTo) return res.status(400).json({ message: "code, validFrom, validTo required" });
-    const existing = await Promotion.findOne({ code: String(code).trim().toUpperCase() });
+    const existing = await req.models.Promotion.findOne({ code: String(code).trim().toUpperCase() });
     if (existing) return res.status(400).json({ message: "Code already exists" });
-    const prom = await Promotion.create({
+    const prom = await req.models.Promotion.create({
       code: String(code).trim().toUpperCase(),
       type: type || "percent",
       value: Number(value) || 0,
@@ -644,7 +635,7 @@ router.patch("/promotions/:id", auth(), async (req, res) => {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
     const { active, validFrom, validTo, maxUses } = req.body;
-    const prom = await Promotion.findById(req.params.id);
+    const prom = await req.models.Promotion.findById(req.params.id);
     if (!prom) return res.status(404).json({ message: "Not found" });
     if (typeof active === "boolean") prom.active = active;
     if (validFrom) prom.validFrom = new Date(validFrom);
@@ -662,7 +653,7 @@ router.delete("/promotions/:id", auth(), async (req, res) => {
   try {
     const current = await requireAdminOrOwner(req, res);
     if (!current) return;
-    const prom = await Promotion.findByIdAndDelete(req.params.id);
+    const prom = await req.models.Promotion.findByIdAndDelete(req.params.id);
     if (!prom) return res.status(404).json({ message: "Not found" });
     return res.json({ message: "Deleted" });
   } catch (err) {

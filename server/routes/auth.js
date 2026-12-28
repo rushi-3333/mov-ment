@@ -3,25 +3,27 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const speakeasy = require("speakeasy");
 const config = require("../config/env");
-const User = require("../models/User");
-const UserActivity = require("../models/UserActivity");
+require("../models/User");
+require("../models/UserActivity");
 
 // Register – sign up with email, phone optional
 router.post("/register", async (req, res) => {
   try {
-    const { name, email, password, role, phone, city, area } = req.body;
+    const { name, email, password, role, phone, city, area } = req.body || {};
+    if ([name,email,password].some(v=>typeof v !== "string" || !v.trim()) ||
+        [role,phone,city,area].some(v=>v!=null && typeof v!=="string"))
+      return res.status(400).json({message:"Provide your name, email and password."});
+    if (name.trim().length>100 || email.length>254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()))
+      return res.status(400).json({message:"Check your name and email address."});
 
-    if (!name || !email || !password) {
-      return res
-        .status(400)
-        .json({ message: "Name, email and password are required" });
-    }
 
-    if (process.env.SAMPLE_ONLY === "1") return res.status(403).json({message:"Registration is closed on this installation."});
-    if (typeof password !== "string" || password.length < 10 || Buffer.byteLength(password) > 72)
-      return res.status(400).json({message:"Use 10 to 72 bytes for your password."});
+
+    if (process.env.REGISTRATION_CLOSED === "1") return res.status(403).json({message:"Registration is temporarily unavailable."});
+    if (typeof password !== "string" || password.trim().length < 10 || Buffer.byteLength(password) > 72)
+      return res.status(400).json({message:"Use at least 10 characters and no more than 72 UTF-8 bytes."});
     const emailNorm = String(email).trim().toLowerCase();
-    const existing = await User.findOne({ email: emailNorm });
+    await req.models.User.init();
+    const existing = await req.models.User.findOne({ email: emailNorm });
     if (existing) {
       return res.status(409).json({ message: "Email already registered" });
     }
@@ -34,8 +36,8 @@ router.post("/register", async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    const user = await User.create({
-      name,
+    const user = await req.models.User.create({
+      name: name.trim(),
       email: emailNorm,
       passwordHash,
       role: r,
@@ -52,7 +54,8 @@ router.post("/register", async (req, res) => {
       approved: user.approved,
     });
   } catch (err) {
-    console.error("Register error:", err);
+    if (err.code===11000) return res.status(409).json({message:"Email already registered. Please sign in."});
+    console.error("Registration failed",err.name);
     return res.status(500).json({ message: "Server error" });
   }
 });
@@ -78,8 +81,10 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ message: "Email or phone required" });
     }
 
+    if (typeof password !== "string" || (email && typeof email !== "string") || (phone && typeof phone !== "string"))
+      return res.status(400).json({message:"Invalid sign-in details."});
     const query = email ? { email: email.trim().toLowerCase() } : { phone: String(phone).trim() };
-    const user = await User.findOne(query);
+    const user = await req.models.User.findOne(query);
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
@@ -98,14 +103,14 @@ router.post("/login", async (req, res) => {
     if (user.twoFactorEnabled && user.twoFactorSecret) {
       return res.json({
         requireTwoFactor: true,
-        tempUserId: jwt.sign({sub: String(user._id)}, secret, {audience: "second-factor", expiresIn: "5m"}),
+        tempUserId: jwt.sign({sub: String(user._id), scope:req.scope}, secret, {audience: "second-factor", expiresIn: "5m"}),
         message: "Enter the 6-digit code from your authenticator app",
       });
     }
 
-    const payload = { id: String(user._id), role: user.role };
+    const payload = { id: String(user._id), role: user.role, scope: req.scope };
     const token = jwt.sign(payload, secret, { expiresIn: "7d" });
-    UserActivity.create({ user: user._id, action: "login" }).catch(() => {});
+    req.models.UserActivity.create({ user: user._id, action: "login" }).catch(() => {});
 
     return res.json({
       token,
@@ -136,7 +141,7 @@ router.post("/login/verify-2fa", async (req, res) => {
     let challenge;
     try { challenge = jwt.verify(tempUserId, secret, {audience: "second-factor"}); }
     catch { return res.status(401).json({message:"Please sign in again."}); }
-    const user = await User.findById(challenge.sub);
+    const user = await req.models.User.findById(challenge.sub);
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       return res.status(401).json({ message: "Invalid or expired. Please log in again." });
     }
@@ -151,9 +156,9 @@ router.post("/login/verify-2fa", async (req, res) => {
       return res.status(401).json({ message: "Invalid verification code" });
     }
 
-    const payload = { id: String(user._id), role: user.role };
+    const payload = { id: String(user._id), role: user.role, scope: req.scope };
     const token = jwt.sign(payload, secret, { expiresIn: "7d" });
-    UserActivity.create({ user: user._id, action: "login" }).catch(() => {});
+    req.models.UserActivity.create({ user: user._id, action: "login" }).catch(() => {});
 
     return res.json({
       token,
@@ -174,7 +179,7 @@ router.post("/login/verify-2fa", async (req, res) => {
 const auth = require("../middleware/auth");
 router.post("/2fa/enable", auth(), async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await req.models.User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const secret = speakeasy.generateSecret({ name: `Mov-Ment (${user.email})`, length: 20 });
@@ -197,7 +202,7 @@ router.post("/2fa/enable", auth(), async (req, res) => {
 router.post("/2fa/verify", auth(), async (req, res) => {
   try {
     const { code } = req.body;
-    const user = await User.findById(req.user.id);
+    const user = await req.models.User.findById(req.user.id);
     if (!user || !user.twoFactorSecret) return res.status(400).json({ message: "2FA not in progress" });
 
     const valid = speakeasy.totp.verify({
@@ -219,7 +224,7 @@ router.post("/2fa/verify", auth(), async (req, res) => {
 router.post("/2fa/disable", auth(), async (req, res) => {
   try {
     const { password } = req.body;
-    const user = await User.findById(req.user.id);
+    const user = await req.models.User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const ok = await bcrypt.compare(password, user.passwordHash);

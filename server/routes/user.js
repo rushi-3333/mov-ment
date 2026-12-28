@@ -1,27 +1,27 @@
 const router = require("express").Router();
 const auth = require("../middleware/auth");
-const Notification = require("../models/Notification");
-const SupportTicket = require("../models/SupportTicket");
-const Payment = require("../models/Payment");
-const Event = require("../models/Event");
-const Feedback = require("../models/Feedback");
-const ManagerConversation = require("../models/ManagerConversation");
-const Survey = require("../models/Survey");
-const ManagerRequest = require("../models/ManagerRequest");
-const User = require("../models/User");
+require("../models/Notification");
+require("../models/SupportTicket");
+require("../models/Payment");
+require("../models/Event");
+require("../models/Feedback");
+require("../models/ManagerConversation");
+require("../models/Survey");
+require("../models/ManagerRequest");
+require("../models/User");
 const { generateInvoicePdf } = require("../utils/invoicePdf");
 
 // Request to become a manager (user asks admin to grant manager role)
 router.post("/request-manager", auth(), async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await req.models.User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found" });
     if (user.role === "manager" || user.role === "admin" || user.role === "owner") {
       return res.status(400).json({ message: "You already have a manager or higher role" });
     }
-    const existing = await ManagerRequest.findOne({ user: req.user.id, status: "pending" });
+    const existing = await req.models.ManagerRequest.findOne({ user: req.user.id, status: "pending" });
     if (existing) return res.status(400).json({ message: "You already have a pending manager request" });
-    const request = await ManagerRequest.create({ user: req.user.id, status: "pending" });
+    const request = await req.models.ManagerRequest.create({ user: req.user.id, status: "pending" });
     return res.status(201).json({ message: "Request sent. Admin will review it.", request: { _id: request._id, status: request.status } });
   } catch (err) {
     console.error("Request manager error:", err);
@@ -31,7 +31,7 @@ router.post("/request-manager", auth(), async (req, res) => {
 
 router.get("/manager-request", auth(), async (req, res) => {
   try {
-    const request = await ManagerRequest.findOne({ user: req.user.id }).sort({ createdAt: -1 }).lean();
+    const request = await req.models.ManagerRequest.findOne({ user: req.user.id }).sort({ createdAt: -1 }).lean();
     return res.json(request || null);
   } catch (err) {
     return res.status(500).json({ message: "Server error" });
@@ -41,7 +41,7 @@ router.get("/manager-request", auth(), async (req, res) => {
 // Profile – get/update for any logged-in user (user, manager, admin, owner)
 router.get("/profile", auth(), async (req, res) => {
   try {
-    const user = await User.findById(req.user.id)
+    const user = await req.models.User.findById(req.user.id)
       .select("-passwordHash -twoFactorSecret -googleId -facebookId")
       .lean();
     if (!user) return res.status(404).json({ message: "User not found" });
@@ -55,7 +55,7 @@ router.get("/profile", auth(), async (req, res) => {
 router.patch("/profile", auth(), async (req, res) => {
   try {
     const { name, phone, profilePicture, location } = req.body;
-    const user = await User.findById(req.user.id);
+    const user = await req.models.User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found" });
     if (name !== undefined) user.name = String(name).trim() || user.name;
     if (phone !== undefined) user.phone = String(phone).trim();
@@ -67,7 +67,7 @@ router.patch("/profile", auth(), async (req, res) => {
       if (location.addressLine !== undefined) user.location.addressLine = String(location.addressLine).trim();
     }
     await user.save();
-    const out = await User.findById(user._id).select("-passwordHash -twoFactorSecret -googleId -facebookId").lean();
+    const out = await req.models.User.findById(user._id).select("-passwordHash -twoFactorSecret -googleId -facebookId").lean();
     return res.json(out);
   } catch (err) {
     console.error("Profile update error:", err);
@@ -78,7 +78,7 @@ router.patch("/profile", auth(), async (req, res) => {
 // Notifications – list and mark read
 router.get("/notifications", auth(), async (req, res) => {
   try {
-    const list = await Notification.find({ user: req.user.id })
+    const list = await req.models.Notification.find({ user: req.user.id })
       .sort({ createdAt: -1 })
       .limit(50)
       .lean();
@@ -91,7 +91,7 @@ router.get("/notifications", auth(), async (req, res) => {
 
 router.patch("/notifications/read-all", auth(), async (req, res) => {
   try {
-    await Notification.updateMany({ user: req.user.id }, { read: true });
+    await req.models.Notification.updateMany({ user: req.user.id }, { read: true });
     return res.json({ message: "All marked as read" });
   } catch (err) {
     return res.status(500).json({ message: "Server error" });
@@ -100,7 +100,7 @@ router.patch("/notifications/read-all", auth(), async (req, res) => {
 
 router.patch("/notifications/:id/read", auth(), async (req, res) => {
   try {
-    const n = await Notification.findOneAndUpdate(
+    const n = await req.models.Notification.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id },
       { read: true },
       { new: true }
@@ -119,7 +119,7 @@ router.post("/support", auth(), async (req, res) => {
     if (!subject || !message) {
       return res.status(400).json({ message: "Subject and message required" });
     }
-    const ticket = await SupportTicket.create({
+    const ticket = await req.models.SupportTicket.create({
       user: req.user.id,
       subject,
       message,
@@ -135,7 +135,7 @@ router.post("/support", auth(), async (req, res) => {
 
 router.get("/support", auth(), async (req, res) => {
   try {
-    const list = await SupportTicket.find({ user: req.user.id })
+    const list = await req.models.SupportTicket.find({ user: req.user.id })
       .sort({ createdAt: -1 })
       .lean();
     return res.json(list);
@@ -146,7 +146,7 @@ router.get("/support", auth(), async (req, res) => {
 
 router.get("/support/:id", auth(), async (req, res) => {
   try {
-    const ticket = await SupportTicket.findOne({
+    const ticket = await req.models.SupportTicket.findOne({
       _id: req.params.id,
       user: req.user.id,
     }).lean();
@@ -161,7 +161,7 @@ router.post("/support/:id/reply", auth(), async (req, res) => {
   try {
     const { message } = req.body;
     if (!message) return res.status(400).json({ message: "Message required" });
-    const ticket = await SupportTicket.findOne({
+    const ticket = await req.models.SupportTicket.findOne({
       _id: req.params.id,
       user: req.user.id,
     });
@@ -181,7 +181,7 @@ router.post("/payments", auth(), (req, res) => {
 
 router.get("/payments", auth(), async (req, res) => {
   try {
-    const list = await Payment.find({ user: req.user.id })
+    const list = await req.models.Payment.find({ user: req.user.id })
       .populate("event", "title type scheduledAt status")
       .sort({ createdAt: -1 })
       .lean();
@@ -194,7 +194,7 @@ router.get("/payments", auth(), async (req, res) => {
 // Invoice: PDF download (format=pdf) or JSON
 router.get("/invoice/:eventId", auth(), async (req, res) => {
   try {
-    const event = await Event.findById(req.params.eventId)
+    const event = await req.models.Event.findById(req.params.eventId)
       .populate("bookedBy", "name email phone")
       .populate("assignedManager", "name email")
       .lean();
@@ -241,14 +241,14 @@ router.post("/events/:eventId/feedback", auth(), async (req, res) => {
   try {
     const { rating, comment } = req.body;
     if (rating == null || rating < 1 || rating > 5) return res.status(400).json({ message: "Rating 1–5 required" });
-    const event = await Event.findById(req.params.eventId);
+    const event = await req.models.Event.findById(req.params.eventId);
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.bookedBy) !== req.user.id) return res.status(403).json({ message: "Forbidden" });
     if (event.status !== "completed") return res.status(400).json({ message: "Feedback only for completed events" });
     if (!event.assignedManager) return res.status(400).json({ message: "No manager assigned" });
-    const existing = await Feedback.findOne({ event: event._id, user: req.user.id });
+    const existing = await req.models.Feedback.findOne({ event: event._id, user: req.user.id });
     if (existing) return res.status(400).json({ message: "You already submitted feedback for this event" });
-    const feedback = await Feedback.create({
+    const feedback = await req.models.Feedback.create({
       event: event._id,
       user: req.user.id,
       manager: event.assignedManager,
@@ -274,15 +274,15 @@ router.get("/survey/questions", auth(), (req, res) => {
 // Submit post-event survey
 router.post("/events/:eventId/survey", auth(), async (req, res) => {
   try {
-    const event = await Event.findById(req.params.eventId);
+    const event = await req.models.Event.findById(req.params.eventId);
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.bookedBy) !== req.user.id) return res.status(403).json({ message: "Forbidden" });
     if (event.status !== "completed") return res.status(400).json({ message: "Survey only for completed events" });
-    const existing = await Survey.findOne({ event: event._id, user: req.user.id });
+    const existing = await req.models.Survey.findOne({ event: event._id, user: req.user.id });
     if (existing) return res.status(400).json({ message: "You already submitted the survey for this event" });
     const { answers } = req.body;
     if (!Array.isArray(answers) || !answers.length) return res.status(400).json({ message: "Answers required" });
-    const survey = await Survey.create({
+    const survey = await req.models.Survey.create({
       event: event._id,
       user: req.user.id,
       answers: answers.map((a) => ({ questionId: a.questionId, question: a.question, value: a.value })),
@@ -297,7 +297,7 @@ router.post("/events/:eventId/survey", auth(), async (req, res) => {
 // Manager–customer chat: list conversations where I am the customer
 router.get("/conversations", auth(), async (req, res) => {
   try {
-    const list = await ManagerConversation.find({ user: req.user.id })
+    const list = await req.models.ManagerConversation.find({ user: req.user.id })
       .populate("event", "title scheduledAt status")
       .populate("manager", "name email")
       .sort({ updatedAt: -1 })
@@ -312,21 +312,21 @@ router.get("/conversations", auth(), async (req, res) => {
 // Get or create conversation for an event (customer). Conversation exists once manager has started chat or we create when event has assigned manager.
 router.get("/conversations/for-event/:eventId", auth(), async (req, res) => {
   try {
-    const event = await Event.findById(req.params.eventId).lean();
+    const event = await req.models.Event.findById(req.params.eventId).lean();
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.bookedBy) !== req.user.id) return res.status(403).json({ message: "Forbidden" });
-    let conv = await ManagerConversation.findOne({ event: req.params.eventId, user: req.user.id })
+    let conv = await req.models.ManagerConversation.findOne({ event: req.params.eventId, user: req.user.id })
       .populate("event", "title scheduledAt status")
       .populate("manager", "name email")
       .lean();
     if (!conv && event.assignedManager) {
-      const created = await ManagerConversation.create({
+      const created = await req.models.ManagerConversation.create({
         event: req.params.eventId,
         user: req.user.id,
         manager: event.assignedManager,
         messages: [],
       });
-      conv = await ManagerConversation.findById(created._id)
+      conv = await req.models.ManagerConversation.findById(created._id)
         .populate("event", "title scheduledAt status")
         .populate("manager", "name email")
         .lean();
@@ -342,7 +342,7 @@ router.get("/conversations/for-event/:eventId", auth(), async (req, res) => {
 // Get messages for a conversation (customer must be the user)
 router.get("/conversations/:id/messages", auth(), async (req, res) => {
   try {
-    const conv = await ManagerConversation.findOne({ _id: req.params.id, user: req.user.id }).lean();
+    const conv = await req.models.ManagerConversation.findOne({ _id: req.params.id, user: req.user.id }).lean();
     if (!conv) return res.status(404).json({ message: "Not found" });
     return res.json(conv.messages || []);
   } catch (err) {
@@ -356,7 +356,7 @@ router.post("/conversations/:id/messages", auth(), async (req, res) => {
   try {
     const { text } = req.body;
     if (!text || !String(text).trim()) return res.status(400).json({ message: "Message required" });
-    const conv = await ManagerConversation.findOne({ _id: req.params.id, user: req.user.id });
+    const conv = await req.models.ManagerConversation.findOne({ _id: req.params.id, user: req.user.id });
     if (!conv) return res.status(404).json({ message: "Not found" });
     conv.messages.push({ from: "user", text: String(text).trim() });
     await conv.save();

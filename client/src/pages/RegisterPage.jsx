@@ -14,6 +14,7 @@ function RegisterPage() {
     area: "",
   });
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState("error");
@@ -38,6 +39,7 @@ function RegisterPage() {
       if (!res.ok) {
         throw new Error(data.message || "Registration failed");
       }
+      setPending(data.role === "manager" && !data.approved);
       setModalType("success");
       setModalOpen(true);
       setForm({ name: "", email: "", password: "", role: "user", phone: "", city: "", area: "" });
@@ -83,9 +85,10 @@ function RegisterPage() {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="reg-password">Password</label>
+              <label htmlFor="reg-password">Password (10 characters minimum)</label>
               <input
                 id="reg-password"
+                minLength={10} autoComplete="new-password"
                 type="password"
                 name="password"
                 value={form.password}
@@ -111,6 +114,7 @@ function RegisterPage() {
                 <option value="user">Book events (User)</option>
                 <option value="manager">Handle events (Manager)</option>
               </select>
+              {form.role === "manager" && <p>Managers need approval before sign-in. To book an event, choose User.</p>}
             </div>
             <div className="form-group">
               <label htmlFor="reg-city">City (optional)</label>
@@ -149,7 +153,7 @@ function RegisterPage() {
         type={modalType}
       >
         {modalType === "success"
-          ? "You can now sign in with your email and password."
+          ? (pending ? "Your manager application is saved. An administrator must approve it before you can sign in." : <span>Your account is ready. <Link to="/login">Sign in</Link> with your email and password.</span>)
           : error}
       </Modal>
     </div>

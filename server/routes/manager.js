@@ -1,12 +1,12 @@
 const router = require("express").Router();
 const auth = require("../middleware/auth");
-const Event = require("../models/Event");
-const ManagerPortfolioEvent = require("../models/ManagerPortfolioEvent");
-const Notification = require("../models/Notification");
-const ManagerConversation = require("../models/ManagerConversation");
-const Resource = require("../models/Resource");
-const Feedback = require("../models/Feedback");
-const User = require("../models/User");
+require("../models/Event");
+require("../models/ManagerPortfolioEvent");
+require("../models/Notification");
+require("../models/ManagerConversation");
+require("../models/Resource");
+require("../models/Feedback");
+require("../models/User");
 
 const managerAuth = auth(["manager", "admin", "owner"]);
 
@@ -44,7 +44,7 @@ router.get("/events", managerAuth, async (req, res) => {
       if (dateFrom) filter.scheduledAt.$gte = new Date(dateFrom);
       if (dateTo) filter.scheduledAt.$lte = new Date(dateTo);
     }
-    const events = await Event.find(filter).populate("bookedBy", "name email phone").sort({ scheduledAt: 1 }).lean();
+    const events = await req.models.Event.find(filter).populate("bookedBy", "name email phone").sort({ scheduledAt: 1 }).lean();
     return res.json(events);
   } catch (err) {
     console.error("Manager events error:", err);
@@ -61,7 +61,7 @@ router.get("/events/calendar", managerAuth, async (req, res) => {
     if (Number.isNaN(m) || m < 0 || m > 11) return res.status(400).json({ message: "Invalid month" });
     const start = new Date(y, m, 1);
     const end = new Date(y, m + 1, 0, 23, 59, 59);
-    const events = await Event.find({
+    const events = await req.models.Event.find({
       assignedManager: req.user.id,
       scheduledAt: { $gte: start, $lte: end },
       status: { $ne: "cancelled" },
@@ -80,7 +80,7 @@ router.get("/events/nearby", managerAuth, async (req, res) => {
   try {
     const { lat, lng, radiusKm } = req.query;
     const radius = Math.min(100, Math.max(5, parseInt(radiusKm, 10) || 20));
-    let events = await Event.find({ status: "pending" }).populate("bookedBy", "name email").lean();
+    let events = await req.models.Event.find({ status: "pending" }).populate("bookedBy", "name email").lean();
     if (lat && lng) {
       const baseLat = Number(lat);
       const baseLng = Number(lng);
@@ -99,7 +99,7 @@ router.get("/events/nearby", managerAuth, async (req, res) => {
 // Assign team to event
 router.post("/events/:id/team", managerAuth, async (req, res) => {
   try {
-    const event = await Event.findById(req.params.id);
+    const event = await req.models.Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.assignedManager) !== req.user.id) return res.status(403).json({ message: "Not your event" });
     const team = Array.isArray(req.body.team) ? req.body.team.map((t) => (typeof t === "string" ? t : t.name || "")).filter(Boolean) : [];
@@ -114,7 +114,7 @@ router.post("/events/:id/team", managerAuth, async (req, res) => {
 // Manager notifications
 router.get("/notifications", managerAuth, async (req, res) => {
   try {
-    const list = await Notification.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(50).lean();
+    const list = await req.models.Notification.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(50).lean();
     return res.json(list);
   } catch (err) {
     return res.status(500).json({ message: "Server error" });
@@ -124,10 +124,10 @@ router.get("/notifications", managerAuth, async (req, res) => {
 // Create reminder for an event (notification for manager)
 router.post("/events/:id/remind", managerAuth, async (req, res) => {
   try {
-    const event = await Event.findById(req.params.id).populate("bookedBy", "name");
+    const event = await req.models.Event.findById(req.params.id).populate("bookedBy", "name");
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.assignedManager) !== req.user.id) return res.status(403).json({ message: "Not your event" });
-    await Notification.create({
+    await req.models.Notification.create({
       user: req.user.id,
       type: "reminder",
       title: "Event reminder",
@@ -143,7 +143,7 @@ router.post("/events/:id/remind", managerAuth, async (req, res) => {
 // Conversations (chat with customer per event)
 router.get("/conversations", managerAuth, async (req, res) => {
   try {
-    const list = await ManagerConversation.find({ manager: req.user.id })
+    const list = await req.models.ManagerConversation.find({ manager: req.user.id })
       .populate("event", "title scheduledAt status")
       .populate("user", "name email")
       .sort({ updatedAt: -1 })
@@ -156,7 +156,7 @@ router.get("/conversations", managerAuth, async (req, res) => {
 
 router.get("/conversations/:id/messages", managerAuth, async (req, res) => {
   try {
-    const conv = await ManagerConversation.findOne({ _id: req.params.id, manager: req.user.id }).lean();
+    const conv = await req.models.ManagerConversation.findOne({ _id: req.params.id, manager: req.user.id }).lean();
     if (!conv) return res.status(404).json({ message: "Not found" });
     return res.json(conv.messages || []);
   } catch (err) {
@@ -168,7 +168,7 @@ router.post("/conversations/:id/messages", managerAuth, async (req, res) => {
   try {
     const { text } = req.body;
     if (!text || !String(text).trim()) return res.status(400).json({ message: "Message required" });
-    const conv = await ManagerConversation.findOne({ _id: req.params.id, manager: req.user.id });
+    const conv = await req.models.ManagerConversation.findOne({ _id: req.params.id, manager: req.user.id });
     if (!conv) return res.status(404).json({ message: "Not found" });
     conv.messages.push({ from: "manager", text: String(text).trim() });
     await conv.save();
@@ -183,18 +183,18 @@ router.post("/conversations", managerAuth, async (req, res) => {
   try {
     const { eventId } = req.body;
     if (!eventId) return res.status(400).json({ message: "eventId required" });
-    const event = await Event.findById(eventId);
+    const event = await req.models.Event.findById(eventId);
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.assignedManager) !== req.user.id) return res.status(403).json({ message: "Not your event" });
-    let conv = await ManagerConversation.findOne({ event: eventId, manager: req.user.id }).populate("user", "name email");
+    let conv = await req.models.ManagerConversation.findOne({ event: eventId, manager: req.user.id }).populate("user", "name email");
     if (!conv) {
-      conv = await ManagerConversation.create({
+      conv = await req.models.ManagerConversation.create({
         event: eventId,
         user: event.bookedBy,
         manager: req.user.id,
         messages: [],
       });
-      conv = await ManagerConversation.findById(conv._id).populate("user", "name email").populate("event", "title scheduledAt");
+      conv = await req.models.ManagerConversation.findById(conv._id).populate("user", "name email").populate("event", "title scheduledAt");
     }
     return res.json(conv);
   } catch (err) {
@@ -205,7 +205,7 @@ router.post("/conversations", managerAuth, async (req, res) => {
 // Resources (inventory)
 router.get("/resources", managerAuth, async (req, res) => {
   try {
-    const list = await Resource.find({ manager: req.user.id }).lean();
+    const list = await req.models.Resource.find({ manager: req.user.id }).lean();
     return res.json(list);
   } catch (err) {
     return res.status(500).json({ message: "Server error" });
@@ -216,7 +216,7 @@ router.post("/resources", managerAuth, async (req, res) => {
   try {
     const { name, type, quantity, unit, available } = req.body;
     if (!name) return res.status(400).json({ message: "Name required" });
-    const resource = await Resource.create({
+    const resource = await req.models.Resource.create({
       manager: req.user.id,
       name: String(name).trim(),
       type: type || "other",
@@ -232,7 +232,7 @@ router.post("/resources", managerAuth, async (req, res) => {
 
 router.patch("/resources/:id", managerAuth, async (req, res) => {
   try {
-    const r = await Resource.findOneAndUpdate(
+    const r = await req.models.Resource.findOneAndUpdate(
       { _id: req.params.id, manager: req.user.id },
       { $set: req.body },
       { new: true }
@@ -246,7 +246,7 @@ router.patch("/resources/:id", managerAuth, async (req, res) => {
 
 router.delete("/resources/:id", managerAuth, async (req, res) => {
   try {
-    const r = await Resource.findOneAndDelete({ _id: req.params.id, manager: req.user.id });
+    const r = await req.models.Resource.findOneAndDelete({ _id: req.params.id, manager: req.user.id });
     if (!r) return res.status(404).json({ message: "Not found" });
     return res.json({ message: "Deleted" });
   } catch (err) {
@@ -257,7 +257,7 @@ router.delete("/resources/:id", managerAuth, async (req, res) => {
 // Performance: completion rate and stats
 router.get("/performance", managerAuth, async (req, res) => {
   try {
-    const assigned = await Event.find({ assignedManager: req.user.id }).lean();
+    const assigned = await req.models.Event.find({ assignedManager: req.user.id }).lean();
     const completed = assigned.filter((e) => e.status === "completed").length;
     const total = assigned.length;
     const completionRate = total ? Math.round((completed / total) * 100) : 0;
@@ -272,7 +272,7 @@ router.get("/performance", managerAuth, async (req, res) => {
 // Feedback for manager's events
 router.get("/feedback", managerAuth, async (req, res) => {
   try {
-    const list = await Feedback.find({ manager: req.user.id })
+    const list = await req.models.Feedback.find({ manager: req.user.id })
       .populate("event", "title scheduledAt")
       .populate("user", "name")
       .sort({ createdAt: -1 })
@@ -287,7 +287,7 @@ router.get("/feedback", managerAuth, async (req, res) => {
 router.patch("/feedback/:id/reply", managerAuth, async (req, res) => {
   try {
     const { reply } = req.body;
-    const feedback = await Feedback.findOne({ _id: req.params.id, manager: req.user.id });
+    const feedback = await req.models.Feedback.findOne({ _id: req.params.id, manager: req.user.id });
     if (!feedback) return res.status(404).json({ message: "Not found" });
     feedback.managerReply = reply ? String(reply).trim() : "";
     feedback.managerRepliedAt = new Date();
@@ -302,7 +302,7 @@ router.patch("/feedback/:id/reply", managerAuth, async (req, res) => {
 router.patch("/me/location", managerAuth, async (req, res) => {
   try {
     const { lat, lng } = req.body;
-    const user = await User.findById(req.user.id);
+    const user = await req.models.User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: "Not found" });
     if (!user.location) user.location = {};
     if (lat != null) user.location.coordinates = user.location.coordinates || {};
@@ -322,7 +322,7 @@ router.get("/performed-events", managerAuth, async (req, res) => {
     if (mongoose.connection.readyState !== 1) {
       return res.status(503).json({ message: "Database connecting or unavailable. Try again in a moment." });
     }
-    const list = await ManagerPortfolioEvent.find({ manager: req.user.id }).sort({ performedAt: -1 }).lean();
+    const list = await req.models.ManagerPortfolioEvent.find({ manager: req.user.id }).sort({ performedAt: -1 }).lean();
     return res.json(list);
   } catch (err) {
     console.error("GET /performed-events error:", err.message || err);
@@ -336,7 +336,7 @@ router.post("/performed-events", managerAuth, async (req, res) => {
     if (!type || !title) return res.status(400).json({ message: "Type and title are required" });
     const validTypes = ["birthday", "surprise", "anniversary", "farewell", "software_launch", "corporate", "other"];
     if (!validTypes.includes(type)) return res.status(400).json({ message: "Invalid event type" });
-    const doc = await ManagerPortfolioEvent.create({
+    const doc = await req.models.ManagerPortfolioEvent.create({
       manager: req.user.id,
       type,
       title: String(title).trim(),
@@ -355,9 +355,9 @@ router.post("/performed-events", managerAuth, async (req, res) => {
 
 router.delete("/performed-events/:id", managerAuth, async (req, res) => {
   try {
-    const doc = await ManagerPortfolioEvent.findOne({ _id: req.params.id, manager: req.user.id });
+    const doc = await req.models.ManagerPortfolioEvent.findOne({ _id: req.params.id, manager: req.user.id });
     if (!doc) return res.status(404).json({ message: "Not found" });
-    await ManagerPortfolioEvent.deleteOne({ _id: req.params.id });
+    await req.models.ManagerPortfolioEvent.deleteOne({ _id: req.params.id });
     return res.json({ message: "Deleted" });
   } catch (err) {
     return res.status(500).json({ message: "Server error" });

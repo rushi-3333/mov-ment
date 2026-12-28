@@ -54,6 +54,7 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
+app.use("/api", require("./middleware/accountScope"));
 app.use("/api/auth", authRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/admin", adminRoutes);

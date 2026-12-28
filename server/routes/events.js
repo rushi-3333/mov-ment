@@ -1,9 +1,9 @@
 const router = require("express").Router();
-const Event = require("../models/Event");
-const ManagerPortfolioEvent = require("../models/ManagerPortfolioEvent");
-const Notification = require("../models/Notification");
-const UserActivity = require("../models/UserActivity");
-const Feedback = require("../models/Feedback");
+require("../models/Event");
+require("../models/ManagerPortfolioEvent");
+require("../models/Notification");
+require("../models/UserActivity");
+require("../models/Feedback");
 const auth = require("../middleware/auth");
 
 // User creates an event booking
@@ -45,7 +45,7 @@ router.post("/", auth(["user", "admin", "owner"]), async (req, res) => {
     }
     const autoAssignDeadline = new Date(now.getTime() + 15 * 60 * 1000);
 
-    const event = await Event.create({
+    const event = await req.models.Event.create({
       bookedBy: req.user.id,
       type,
       title,
@@ -76,7 +76,7 @@ router.post("/", auth(["user", "admin", "owner"]), async (req, res) => {
       statusHistory: [{ status: "pending", by: req.user.id }],
     });
 
-    await Notification.create({
+    await req.models.Notification.create({
       user: req.user.id,
       type: "booking_confirmation",
       title: "Booking confirmed",
@@ -94,7 +94,7 @@ router.post("/", auth(["user", "admin", "owner"]), async (req, res) => {
 // Event types and additional services (for forms and package suggestions)
 router.get("/meta", (req, res) => {
   try {
-    const EventModel = require("../models/Event");
+    const EventModel = req.models.Event;
     return res.json({
       eventTypes: EventModel.eventTypes || ["birthday", "surprise", "anniversary", "farewell", "software_launch", "corporate", "other"],
       additionalServices: EventModel.additionalServices || ["decoration", "food", "equipment", "photography", "music_dj", "catering", "venue_setup"],
@@ -120,7 +120,7 @@ router.get("/suggestions", auth(["user", "admin", "owner"]), async (req, res) =>
     ];
     const eventTypes = packageDefs.map((p) => p.type);
     const [pastEventsFromBookings, portfolioEvents] = await Promise.all([
-      Event.find({
+      req.models.Event.find({
         type: { $in: eventTypes },
         status: { $in: ["completed", "accepted", "in_progress"] },
       })
@@ -128,7 +128,7 @@ router.get("/suggestions", auth(["user", "admin", "owner"]), async (req, res) =>
         .limit(30)
         .select("type title scheduledAt guestCount venue")
         .lean(),
-      ManagerPortfolioEvent.find({ type: { $in: eventTypes } })
+      req.models.ManagerPortfolioEvent.find({ type: { $in: eventTypes } })
         .sort({ performedAt: -1 })
         .limit(50)
         .lean(),
@@ -164,12 +164,12 @@ router.get("/similar", auth(["user", "manager", "admin", "owner"]), async (req, 
     const validTypes = ["birthday", "surprise", "anniversary", "farewell", "software_launch", "corporate", "other"];
     if (!validTypes.includes(type)) return res.status(400).json({ message: "Invalid event type" });
     const [bookings, portfolio] = await Promise.all([
-      Event.find({ type, status: { $in: ["completed", "accepted", "in_progress"] } })
+      req.models.Event.find({ type, status: { $in: ["completed", "accepted", "in_progress"] } })
         .sort({ scheduledAt: -1 })
         .limit(30)
         .select("type title scheduledAt guestCount venue")
         .lean(),
-      ManagerPortfolioEvent.find({ type }).sort({ performedAt: -1 }).limit(30).lean(),
+      req.models.ManagerPortfolioEvent.find({ type }).sort({ performedAt: -1 }).limit(30).lean(),
     ]);
     const fromBookings = bookings.map((ev) => ({ ...ev, source: "booking", date: ev.scheduledAt, imageUrl: null }));
     const fromPortfolio = portfolio.map((ev) => ({ _id: ev._id, type: ev.type, title: ev.title, guestCount: ev.guestCount, venue: ev.venue, source: "portfolio", date: ev.performedAt, imageUrl: ev.imageUrl || null, description: ev.description }));
@@ -182,7 +182,7 @@ router.get("/similar", auth(["user", "manager", "admin", "owner"]), async (req, 
 
 // Aggregate ratings for services/managers (for display)
 router.get("/ratings/aggregate", (req, res) => {
-  Feedback.aggregate([
+  req.models.Feedback.aggregate([
     { $group: { _id: "$manager", avgRating: { $avg: "$rating" }, count: { $sum: 1 } } },
     { $sort: { avgRating: -1 } },
     { $limit: 50 },
@@ -197,7 +197,7 @@ router.get("/ratings/aggregate", (req, res) => {
 // User: list own events
 router.get("/my", auth(["user", "manager", "admin", "owner"]), async (req, res) => {
   try {
-    const events = await Event.find({ bookedBy: req.user.id })
+    const events = await req.models.Event.find({ bookedBy: req.user.id })
       .sort({ createdAt: -1 })
       .lean();
     return res.json(events);
@@ -220,7 +220,7 @@ router.get(
         filter["location.city"] = city;
       }
 
-      let events = await Event.find(filter).lean();
+      let events = await req.models.Event.find(filter).lean();
 
       // If coordinates are provided, filter by distance (simple Haversine)
       if (lat && lng && radiusKm) {
@@ -271,7 +271,7 @@ router.post(
   auth(["manager", "admin", "owner"]),
   async (req, res) => {
     try {
-      const event = await Event.findById(req.params.id);
+      const event = await req.models.Event.findById(req.params.id);
       if (!event) {
         return res.status(404).json({ message: "Event not found" });
       }
@@ -304,7 +304,7 @@ router.get(
   auth(["manager", "admin", "owner"]),
   async (req, res) => {
     try {
-      const events = await Event.find({
+      const events = await req.models.Event.find({
         assignedManager: req.user.id,
         status: { $in: ["accepted", "in_progress"] },
       })
@@ -321,7 +321,7 @@ router.get(
 // User: cancel own event (only if pending or accepted and policy allows)
 router.post("/:id/cancel", auth(["user", "admin", "owner"]), async (req, res) => {
   try {
-    const event = await Event.findById(req.params.id);
+    const event = await req.models.Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.bookedBy) !== req.user.id) {
       return res.status(403).json({ message: "You can only cancel your own events" });
@@ -332,7 +332,7 @@ router.post("/:id/cancel", auth(["user", "admin", "owner"]), async (req, res) =>
     event.status = "cancelled";
     event.statusHistory.push({ status: "cancelled", by: req.user.id });
     await event.save();
-    UserActivity.create({ user: req.user.id, action: "booking_cancelled", entityType: "Event", entityId: event._id }).catch(() => {});
+    req.models.UserActivity.create({ user: req.user.id, action: "booking_cancelled", entityType: "Event", entityId: event._id }).catch(() => {});
     return res.json(event);
   } catch (err) {
     console.error("Cancel event error:", err);
@@ -345,7 +345,7 @@ router.post("/:id/reschedule", auth(["user", "admin", "owner"]), async (req, res
   try {
     const { scheduledAt } = req.body;
     if (!scheduledAt) return res.status(400).json({ message: "New date/time required" });
-    const event = await Event.findById(req.params.id);
+    const event = await req.models.Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: "Event not found" });
     if (String(event.bookedBy) !== req.user.id) {
       return res.status(403).json({ message: "You can only reschedule your own events" });
@@ -359,7 +359,7 @@ router.post("/:id/reschedule", auth(["user", "admin", "owner"]), async (req, res
     }
     event.scheduledAt = date;
     await event.save();
-    UserActivity.create({ user: req.user.id, action: "booking_rescheduled", entityType: "Event", entityId: event._id }).catch(() => {});
+    req.models.UserActivity.create({ user: req.user.id, action: "booking_rescheduled", entityType: "Event", entityId: event._id }).catch(() => {});
     return res.json(event);
   } catch (err) {
     console.error("Reschedule event error:", err);
@@ -380,7 +380,7 @@ router.post(
         return res.status(400).json({ message: "Invalid status" });
       }
 
-      const event = await Event.findById(req.params.id);
+      const event = await req.models.Event.findById(req.params.id);
       if (!event) {
         return res.status(404).json({ message: "Event not found" });
       }

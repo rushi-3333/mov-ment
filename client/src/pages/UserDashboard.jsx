@@ -803,7 +803,7 @@ function UserDashboard() {
                         )}
                         {(s.pastEvents?.length ?? 0) > 0 && (
                           <div className="suggestion-past-events">
-                            <h4 className="suggestion-past-title">How others booked</h4>
+                            <h4 className="suggestion-past-title">Your bookings and manager portfolios</h4>
                             <ul className="suggestion-past-list">
                               {s.pastEvents.slice(0, 4).map((ev, j) => (
                                 <li key={j} className="suggestion-past-item">
@@ -1396,7 +1396,7 @@ function UserDashboard() {
           {similarEventsLoading ? (
             <p>Loading…</p>
           ) : similarEventsList.length === 0 ? (
-            <p style={{ color: "var(--text-muted)" }}>No similar events in this category yet. Be the first to book!</p>
+            <p style={{ color: "var(--text-muted)" }}>No matching bookings or portfolio entries yet.</p>
           ) : (
             <ul className="similar-events-list">
               {similarEventsList.map((ev, j) => (

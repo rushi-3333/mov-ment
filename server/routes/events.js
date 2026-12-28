@@ -121,6 +121,7 @@ router.get("/suggestions", auth(["user", "admin", "owner"]), async (req, res) =>
     const eventTypes = packageDefs.map((p) => p.type);
     const [pastEventsFromBookings, portfolioEvents] = await Promise.all([
       req.models.Event.find({
+        bookedBy: req.user.id,
         type: { $in: eventTypes },
         status: { $in: ["completed", "accepted", "in_progress"] },
       })
@@ -164,7 +165,7 @@ router.get("/similar", auth(["user", "manager", "admin", "owner"]), async (req, 
     const validTypes = ["birthday", "surprise", "anniversary", "farewell", "software_launch", "corporate", "other"];
     if (!validTypes.includes(type)) return res.status(400).json({ message: "Invalid event type" });
     const [bookings, portfolio] = await Promise.all([
-      req.models.Event.find({ type, status: { $in: ["completed", "accepted", "in_progress"] } })
+      req.models.Event.find({ type, bookedBy: req.user.id, status: { $in: ["completed", "accepted", "in_progress"] } })
         .sort({ scheduledAt: -1 })
         .limit(30)
         .select("type title scheduledAt guestCount venue")

@@ -45,6 +45,8 @@ function ManagerDashboard() {
 
   const checkAuth = (res) => {
     if (res.status === 401) {
+      // A response from an expired session may arrive after the next login.
+      if (localStorage.getItem("token") !== token) return true;
       localStorage.clear();
       navigate("/login", { replace: true });
       return true;

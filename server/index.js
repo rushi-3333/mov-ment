@@ -70,17 +70,15 @@ app.use(errorHandler);
 
 let server;
 
-async function bootDatabase() {
+async function startServer() {
   const connected = await connectWithDevFallback();
-  if (!connected) return;
-  startAutoAssignScheduler();
-
-}
-
-function startServer() {
+  if (!connected) {
+    process.exitCode = 1;
+    return;
+  }
   server = app.listen(config.PORT, () => {
     console.log(`Mov-Ment API listening on port ${config.PORT} [${config.NODE_ENV}]`);
-    bootDatabase();
+    startAutoAssignScheduler();
   });
 }
 

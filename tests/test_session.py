@@ -55,6 +55,12 @@ class SessionTest(unittest.TestCase):
                     page.wait_for_load_state("networkidle")
                     self.assertEqual(page.url, dashboard)
                     self.assertEqual(page.evaluate("localStorage.getItem('token')"), "new")
+                    page.set_viewport_size({"width": 720, "height": 320})
+                    page.click(".admin-sidebar-toggle")
+                    nav = page.locator(".admin-sidebar-nav")
+                    self.assertTrue(nav.evaluate("""el => el.scrollHeight <= el.clientHeight ||
+                        ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)"""),
+                        "Short screens must let users scroll to the final dashboard actions")
                     page.close()
             browser.close()
 

@@ -6,6 +6,8 @@ import { apiUrl, parseJsonResponse } from "../utils/api";
 function LoginPage() {
   const navigate = useNavigate();
   const [emailOrPhone, setEmailOrPhone] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [caps, setCaps] = useState(false);
   const [password, setPassword] = useState("");
   const [twoFactor, setTwoFactor] = useState(null);
   const [code, setCode] = useState("");
@@ -103,13 +105,22 @@ function LoginPage() {
                 <label htmlFor="login-password">Password</label>
                 <input
                   id="login-password"
-                  type="password"
+                  type={visible ? "text" : "password"}
+                  onKeyUp={e => setCaps(e.getModifierState("CapsLock"))}
+                  onBlur={() => setCaps(false)}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
                   autoComplete="current-password"
                 />
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span role="status" style={{ fontSize: 13 }}>{caps && "Caps Lock is on"}</span>
+                  <button type="button" aria-controls="login-password" onClick={() => setVisible(!visible)}
+                    style={{ background: "transparent", border: 0, cursor: "pointer", fontSize: 14, fontWeight: 600, minHeight: 42, color: "inherit" }}>
+                    {visible ? "Hide password" : "Show password"}
+                  </button>
+                </div>
               </div>
               <p className="auth-footer" style={{ marginTop: -8, marginBottom: 12 }}>
                 <Link to="/forgot-password">Forgot password?</Link>
